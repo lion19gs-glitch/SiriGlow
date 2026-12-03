@@ -1,0 +1,9 @@
+Package: com.codex.siriglow
+Name: SiriGlow
+Version: 1.0.0
+Architecture: iphoneos-arm
+Description: Siri glow island appearance for iOS 12.
+Maintainer: Codex
+Author: Codex
+Section: Tweaks
+Depends: mobilesubstrate, preferenceloader

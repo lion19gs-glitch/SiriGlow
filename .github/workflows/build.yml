@@ -37,4 +37,3 @@ jobs:
           name: SiriGlow-rootful-deb
           path: packages/*.deb
           if-no-files-found: error
-v

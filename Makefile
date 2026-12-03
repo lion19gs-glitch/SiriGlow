@@ -1,6 +1,6 @@
 ARCHS = arm64 arm64e
 TARGET = iphone:clang:latest:12.0
-THEOS_PACKAGE_SCHEME = rootful
+# Rootful is the default package scheme. Do not set THEOS_PACKAGE_SCHEME=rootful.
 
 include $(THEOS)/makefiles/common.mk
 

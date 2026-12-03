@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <CoreFoundation/CoreFoundation.h>
+#import <objc/message.h>
 
 static NSString * const SGDomain = @"com.codex.siriglow";
 @class SGIslandView;
@@ -88,23 +89,33 @@ static void SGSetVisible(BOOL visible) {
 static void SGRefreshEnabled(void) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)SGDomain);
     CFPropertyListRef value = CFPreferencesCopyAppValue(CFSTR("enabled"), (__bridge CFStringRef)SGDomain);
-    sgEnabled = value ? [(__bridge id)value boolValue] : YES;
+    BOOL newEnabled = value ? [(__bridge id)value boolValue] : YES;
     if (value) CFRelease(value);
-    SGSetVisible(sgAssistantActive);
+    if (newEnabled != sgEnabled) {
+        sgEnabled = newEnabled;
+        SGSetVisible(sgAssistantActive);
+    }
 }
 
-%hook SBAssistantController
-- (void)activateAssistantWithOptions:(id)options {
-    %orig;
-    sgAssistantActive = YES;
-    SGSetVisible(YES);
+// iOS 12 reports Siri visibility through this class method. Polling avoids
+// relying on activation selectors that moved between SpringBoard releases.
+static BOOL SGReadAssistantActive(void) {
+    Class assistant = NSClassFromString(@"SBAssistantController");
+    if (!assistant) return NO;
+    SEL selector = NSSelectorFromString(@"isAssistantVisible");
+    if (![assistant respondsToSelector:selector]) selector = NSSelectorFromString(@"isVisible");
+    if (![assistant respondsToSelector:selector]) return NO;
+    return ((BOOL (*)(id, SEL))objc_msgSend)(assistant, selector);
 }
-- (void)deactivateAssistant {
-    %orig;
-    sgAssistantActive = NO;
-    SGSetVisible(NO);
+
+static void SGUpdateAssistantState(void) {
+    BOOL active = SGReadAssistantActive();
+    if (active != sgAssistantActive) {
+        sgAssistantActive = active;
+        if (active && sgIsland.superview) [sgIsland.superview bringSubviewToFront:sgIsland];
+        SGSetVisible(active);
+    }
 }
-%end
 
 %hook SpringBoard
 - (void)applicationDidFinishLaunching:(id)application {
@@ -122,8 +133,11 @@ static void SGRefreshEnabled(void) {
         sgIsland.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
         [window addSubview:sgIsland];
         SGRefreshEnabled();
-        // Settings değişikliklerini SpringBoard yeniden başlatmadan uygula.
-        [NSTimer scheduledTimerWithTimeInterval:0.6 repeats:YES block:^(NSTimer *timer) { SGRefreshEnabled(); }];
+        // Ayar anahtarını ve Siri durumunu yeniden başlatma gerektirmeden izle.
+        [NSTimer scheduledTimerWithTimeInterval:0.35 repeats:YES block:^(NSTimer *timer) {
+            SGRefreshEnabled();
+            SGUpdateAssistantState();
+        }];
     });
 }
 %end

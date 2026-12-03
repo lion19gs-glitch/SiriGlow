@@ -10,4 +10,4 @@ Ayarlar > SiriGlow > Etkin anahtarıyla görünümü açıp kapatın. Değişikl
 
 Theos ve iOS 12 SDK bulunan macOS/Linux ortamında bu klasörde `make package` çalıştırın. Oluşan rootful `.deb` paketini cihaza aktararak paket yöneticinizle kurun. Paket `PreferenceLoader` ve `MobileSubstrate` gerektirir.
 
-Siri etkinliği iOS 12'nin özel `SBAssistantController` sınıfındaki aktivasyon/kapanış noktalarından izlenir. Bu özel API jailbreak ve iOS derlemesine göre değişebildiği için cihazda denemeden tam uyumluluk garanti edilemez. Kaldırmak için `com.codex.siriglow` paketini paket yöneticisinden silin.
+Siri durumu iOS 12'de `SBAssistantController` görünürlük özelliği izlenerek belirlenir. Bu özel API jailbreak ve iOS derlemesine göre değişebildiğinden cihazda doğrulama gerekir. Kaldırmak için `com.codex.siriglow` paketini paket yöneticisinden silin.

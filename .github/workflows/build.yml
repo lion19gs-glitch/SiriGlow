@@ -47,7 +47,9 @@ jobs:
           start = text.index(new)
           end = text.index("\n}\n", start) + 3
           helper = text[start:end]
-          cast = "    UIViewController *__unsafe_unretained viewController = (UIViewController *__unsafe_unretained)controller;\n"
+          old_cast = "    UIViewController *__unsafe_unretained viewController = (UIViewController *__unsafe_unretained)controller;\n"
+          cast = "    UIViewController *__unsafe_unretained viewController = (UIViewController *)controller;\n"
+          helper = helper.replace(old_cast, cast)
           if cast.strip() not in helper:
               helper = helper.replace("{\n", "{\n" + cast, 1)
           helper = helper.replace("controller.isViewLoaded", "viewController.isViewLoaded")

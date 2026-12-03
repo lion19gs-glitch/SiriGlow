@@ -9,6 +9,7 @@ static SGIslandView *sgIsland;
 static UIWindow *sgOverlayWindow;
 static CAGradientLayer *sgGlow;
 static BOOL sgAssistantActive = NO;
+static BOOL sgHookAssistantActive = NO;
 static BOOL sgEnabled = YES;
 
 @interface SGIslandView : UIView
@@ -150,13 +151,55 @@ static BOOL SGReadAssistantActive(void) {
     return ((BOOL (*)(id, SEL))objc_msgSend)(assistant, selector);
 }
 
+static BOOL SGHideNativeFlames(void) {
+    BOOL found = NO;
+    for (UIWindow *window in [UIApplication sharedApplication].windows) {
+        NSMutableArray<UIView *> *pending = [NSMutableArray arrayWithObject:window];
+        while (pending.count) {
+            UIView *view = pending.lastObject;
+            [pending removeLastObject];
+            NSString *name = NSStringFromClass(view.class);
+            BOOL isSiriOrb = [name isEqualToString:@"SUICFlamesView"] || [name isEqualToString:@"SiriUIFlamesView"];
+            if (isSiriOrb) {
+                found = YES;
+                if (sgEnabled) view.alpha = 0.0;
+            }
+            [pending addObjectsFromArray:view.subviews];
+        }
+    }
+    return found;
+}
+
 static void SGUpdateAssistantState(void) {
-    BOOL active = SGReadAssistantActive();
+    BOOL active = SGReadAssistantActive() || sgHookAssistantActive;
+    // Some iOS 12 builds create the orb after SpringBoard starts; detect and
+    // hide it here as well as through the early Logos hooks above.
+    SGHideNativeFlames();
     if (active != sgAssistantActive) {
         sgAssistantActive = active;
         SGSetVisible(active);
     }
 }
+
+// Catch the iOS 12 hardware-button activation path directly as a backup to
+// visibility polling. Siri can also be started by voice; polling covers that.
+%hook SBAssistantController
+- (void)handleSiriButtonDownEventFromSource:(int)source activationEvent:(int)event {
+    %orig;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        sgHookAssistantActive = YES;
+        sgAssistantActive = YES;
+        SGSetVisible(YES);
+    });
+}
+
+- (void)dismissPluginForEvent:(int)event {
+    %orig;
+    sgHookAssistantActive = NO;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ SGUpdateAssistantState(); });
+}
+%end
 
 %hook SpringBoard
 - (void)applicationDidFinishLaunching:(id)application {

@@ -29,7 +29,9 @@ jobs:
         run: bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
 
       - name: Build rootful package
-        run: make clean package FINALPACKAGE=1
+        # Rootful is Theos' default. An empty scheme also overrides an old
+        # Makefile assignment of the invalid value "rootful".
+        run: make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=
 
       - name: Upload Debian package
         uses: actions/upload-artifact@v4

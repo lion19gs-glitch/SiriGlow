@@ -140,6 +140,31 @@ static void SGRefreshEnabled(void) {
 %end
 %end
 
+static void SGStyleSiriBackground(UIViewController *controller) {
+    if (!controller.isViewLoaded) return;
+    controller.view.backgroundColor = UIColor.clearColor;
+    controller.view.opaque = NO;
+    for (UIView *subview in controller.view.subviews) {
+        if ([subview isKindOfClass:[UIVisualEffectView class]])
+            subview.alpha = sgEnabled ? 0.0 : 1.0;
+    }
+}
+
+// Remove the legacy full-screen blur/backdrop, but leave Siri's response
+// views in place. The new island is rendered in the separate overlay window.
+%group SiriBackgroundPresentation
+%hook SiriUIBackgroundBlurViewController
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    SGStyleSiriBackground(self);
+}
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    SGStyleSiriBackground(self);
+}
+%end
+%end
+
 // iOS 12 reports Siri visibility through this class method. Polling avoids
 // relying on activation selectors that moved between SpringBoard releases.
 static BOOL SGReadAssistantActive(void) {
@@ -236,5 +261,6 @@ static void SGUpdateAssistantState(void) {
         %init;
         if (NSClassFromString(@"SUICFlamesView")) %init(HideSUICFlames);
         if (NSClassFromString(@"SiriUIFlamesView")) %init(HideSiriUIFlames);
+        if (NSClassFromString(@"SiriUIBackgroundBlurViewController")) %init(SiriBackgroundPresentation);
     }
 }

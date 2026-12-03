@@ -28,6 +28,25 @@ jobs:
       - name: Install Theos and iOS SDK
         run: bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
 
+      - name: Fix Logos helper parameter type
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("Tweak.xm")
+          text = source.read_text()
+          new = "static void SGStyleSiriBackground(id __unsafe_unretained controller)"
+          old_signatures = (
+              "static void SGStyleSiriBackground(UIViewController *controller)",
+              "static void SGStyleSiriBackground(id controller)",
+          )
+          for old in old_signatures:
+              text = text.replace(old, new)
+          if new not in text:
+              raise SystemExit("SGStyleSiriBackground declaration was not found in Tweak.xm")
+          source.write_text(text)
+          PY
+
       - name: Build rootful package
         run: make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=
 

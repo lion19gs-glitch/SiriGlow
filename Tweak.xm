@@ -6,11 +6,21 @@
 static NSString * const SGDomain = @"com.codex.siriglow";
 @class SGIslandView;
 static SGIslandView *sgIsland;
+static UIWindow *sgOverlayWindow;
 static CAGradientLayer *sgGlow;
 static BOOL sgAssistantActive = NO;
 static BOOL sgEnabled = YES;
 
 @interface SGIslandView : UIView
+@end
+
+@interface SGOverlayWindow : UIWindow
+@end
+
+@implementation SGOverlayWindow
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    return nil; // Siri'nin altındaki dokunmaları engelleme.
+}
 @end
 
 @implementation SGIslandView
@@ -59,8 +69,9 @@ static BOOL sgEnabled = YES;
 @end
 
 static void SGSetVisible(BOOL visible) {
-    if (!sgIsland) return;
+    if (!sgIsland || !sgOverlayWindow) return;
     BOOL show = visible && sgEnabled;
+    if (show) sgOverlayWindow.hidden = NO;
     [UIView animateWithDuration:show ? 0.38 : 0.22
                           delay:0
          usingSpringWithDamping:0.78
@@ -69,7 +80,9 @@ static void SGSetVisible(BOOL visible) {
                      animations:^{
         sgIsland.alpha = show ? 1.0 : 0.0;
         sgIsland.transform = show ? CGAffineTransformIdentity : CGAffineTransformMakeScale(0.72, 0.72);
-    } completion:nil];
+    } completion:^(BOOL finished) {
+        if (finished && !show) sgOverlayWindow.hidden = YES;
+    }];
     if (show && ![sgGlow animationForKey:@"sg-flow"]) {
         CABasicAnimation *flow = [CABasicAnimation animationWithKeyPath:@"transform.translation.x"];
         flow.fromValue = @(-12); flow.toValue = @12; flow.duration = 1.8;
@@ -94,8 +107,37 @@ static void SGRefreshEnabled(void) {
     if (newEnabled != sgEnabled) {
         sgEnabled = newEnabled;
         SGSetVisible(sgAssistantActive);
+        // Apply the setting immediately if Siri is already open.
+        for (UIWindow *window in [UIApplication sharedApplication].windows) {
+            NSMutableArray<UIView *> *pending = [NSMutableArray arrayWithObject:window];
+            while (pending.count) {
+                UIView *view = pending.lastObject;
+                [pending removeLastObject];
+                NSString *name = NSStringFromClass(view.class);
+                if ([name isEqualToString:@"SUICFlamesView"] || [name isEqualToString:@"SiriUIFlamesView"])
+                    view.alpha = sgEnabled ? 0.0 : 1.0;
+                [pending addObjectsFromArray:view.subviews];
+            }
+        }
     }
 }
+
+// Replace the old Siri flame/orb while leaving Siri and its answer UI active.
+%group HideSUICFlames
+%hook SUICFlamesView
+- (void)setAlpha:(CGFloat)alpha {
+    %orig(sgEnabled ? 0.0 : alpha);
+}
+%end
+%end
+
+%group HideSiriUIFlames
+%hook SiriUIFlamesView
+- (void)setAlpha:(CGFloat)alpha {
+    %orig(sgEnabled ? 0.0 : alpha);
+}
+%end
+%end
 
 // iOS 12 reports Siri visibility through this class method. Polling avoids
 // relying on activation selectors that moved between SpringBoard releases.
@@ -112,7 +154,6 @@ static void SGUpdateAssistantState(void) {
     BOOL active = SGReadAssistantActive();
     if (active != sgAssistantActive) {
         sgAssistantActive = active;
-        if (active && sgIsland.superview) [sgIsland.superview bringSubviewToFront:sgIsland];
         SGSetVisible(active);
     }
 }
@@ -129,9 +170,14 @@ static void SGUpdateAssistantState(void) {
         width = MAX(width, 190.0);
         CGFloat top = 30.0;
         if (@available(iOS 11.0, *)) top += window.safeAreaInsets.top;
+        sgOverlayWindow = [[SGOverlayWindow alloc] initWithFrame:window.bounds];
+        sgOverlayWindow.windowLevel = UIWindowLevelAlert + 1;
+        sgOverlayWindow.backgroundColor = UIColor.clearColor;
+        sgOverlayWindow.userInteractionEnabled = NO;
+        sgOverlayWindow.hidden = YES;
         sgIsland = [[SGIslandView alloc] initWithFrame:CGRectMake((window.bounds.size.width-width)/2.0, top, width, 102.0)];
         sgIsland.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
-        [window addSubview:sgIsland];
+        [sgOverlayWindow addSubview:sgIsland];
         SGRefreshEnabled();
         // Ayar anahtarını ve Siri durumunu yeniden başlatma gerektirmeden izle.
         [NSTimer scheduledTimerWithTimeInterval:0.35 repeats:YES block:^(NSTimer *timer) {
@@ -143,5 +189,9 @@ static void SGUpdateAssistantState(void) {
 %end
 
 %ctor {
-    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) %init;
+    if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
+        %init;
+        if (NSClassFromString(@"SUICFlamesView")) %init(HideSUICFlames);
+        if (NSClassFromString(@"SiriUIFlamesView")) %init(HideSiriUIFlames);
+    }
 }

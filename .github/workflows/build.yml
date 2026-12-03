@@ -23,14 +23,12 @@ jobs:
       - name: Install Theos dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bash curl sudo build-essential fakeroot rsync perl zip git libxml2 libtinfo6
+          sudo apt-get install -y bash curl build-essential fakeroot rsync perl zip git libxml2 libtinfo6
 
       - name: Install Theos and iOS SDK
         run: bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
 
       - name: Build rootful package
-        # Rootful is Theos' default. An empty scheme also overrides an old
-        # Makefile assignment of the invalid value "rootful".
         run: make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=
 
       - name: Upload Debian package
@@ -39,3 +37,4 @@ jobs:
           name: SiriGlow-rootful-deb
           path: packages/*.deb
           if-no-files-found: error
+v
